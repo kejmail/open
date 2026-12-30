@@ -1,0 +1,156 @@
+<!DOCTYPE html><html lang="ko"><head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"><meta name="viewport" content="width=320, initial-scale=0.5, user-scalable=yes"></head><body>
+	<div id="chartDiv" style="width:100%;height:60vh;"></div>
+	<br><br>
+	<input type="range" step="0.001" onchange="drawHillArea(dataChart[1].y[0], dataChart[2].y[0], true)" oninput="drawHillArea(this.dataset.down*1+this.value*1, this.dataset.top*1+this.value*1)" id="hillArearM" style="width: 100%;">
+	<br><br><button onclick="setChartData()">차트만들기</button> <span id="areaPer"></span>
+	<input type="range" step="0.001" onchange="drawHillArea(dataChart[1].y[0], dataChart[2].y[0], true)" oninput="drawHillArea(this.value, dataChart[2].y[0])" id="hillArearH" style="width: 50%;">
+	<input type="checkbox" id="noHillArea" checked>변동폭 해제 <br>
+	<br><br><textarea style="width:100%; height:150px;">
+		날짜	시가	고가	저가	종가	거래량
+		2026-03-10	 81755	 83800	 80250	 83560	 21703328 
+		2026-03-11	 77625	 78955	 75595	 78230	 30657027 
+		2026-03-12	 82700	 83990	 81025	 82900	 20811322 
+		2026-03-13	 84950	 86085	 83045	 83825	 17424955 
+		2026-03-16	 83065	 84092	 82380	 83200	 10767471 
+		2026-03-17	 80090	 82515	 79925	 81540	 16560871 
+		2026-03-18	 81960	 83155	 81235	 82985	 15205783 
+		2026-03-19	 85700	 85925	 84520	 84635	 13431451 
+		2026-03-20	 86275	 88395	 86230	 86750	 17892883 
+		2026-03-23	 87330	 87750	 86505	 86660	 11990570 
+		2026-03-24	 83165	 83360	 80655	 81025	 28628889 
+		2026-03-25	 84735	 84820	 80890	 83505	 20513940 
+		2026-03-26	 85300	 86455	 84300	 84510	 13813966 
+		2026-03-27	 83600	 83765	 81220	 81600	 14793880 
+		2026-03-30	 78885	 81545	 77740	 81225	 14898303 
+	</textarea>
+	사용법 : (1)상승라인 안의 (2)최대 하락폭의 (3)최고점+최저점 클릭 (4)하락구간 Top3의 평균 변동폭 구하기
+	<br>전체화면보기 : 빈영역 더블클릭이나, 우상단의 액자모양 아이콘
+	<script src="https://cdn.plot.ly/plotly-2.27.0.min.js" charset="utf-8"></script>
+	<script>
+		if(window.location.hash)document.querySelector('textarea').value = '헤더\n'+window.location.hash.split('#')[1].replaceAll('*','\n').replaceAll(',','\t');
+		const chartDiv = document.querySelector('#chartDiv');
+		const layout = { //차트설정
+			dragmode: 'pan', hovermode: 'x', showlegend: false,
+			xaxis: {
+				anchor: 'y2', // x축과 슬라이더를 거래량(y2) 하단에 배치
+				type: 'category', tickformat: '%y/%m/%d',
+				showticklabels: true, // 하단 날짜 범례 표시
+				rangeslider: { visible: true, thickness: 0.08 }, // 하단 슬라이더바 높이
+			},
+			yaxis: { domain: [0.22, 1], autorange: true, fixedrange: false, type: 'linear' }, // 캔들차트 영역
+			yaxis2: { domain: [0, 0.2] }, // 바차트(거래량) 영역
+			margin: { l: 0, r: 0, b: 25, t: 0, pad: 0 }, // 맨 아래 x축 날짜가 보일 여백(b: 25)
+			annotations: []
+		};
+		var dataChart = [null ,{ // 박스하단 설정
+					x: [], y: [], type: 'scatter', mode: 'lines', hoverinfo: 'skip',
+					line: {width: 0, color: 'transparent'},
+				},{// 박스상단 설정
+					x: [], y: [], type: 'scatter', mode: 'lines', hoverinfo: 'skip',
+					line: {width: 0, color: 'transparent'},
+					fill: 'tonexty', fillcolor: 'rgba(0, 0, 255, 0.1)',
+			}];
+		function drawHillArea(minY, maxY, setDefault = false) {// 변동폭 생성
+			dataChart[1].y = [minY, minY];
+			dataChart[2].y = [maxY, maxY];
+			Plotly.react(chartDiv, dataChart, layout); // 데이터 변경
+			if(setDefault){
+				document.querySelector('#areaPer').innerHTML = `변동폭 ${((1-maxY/minY)*-100).toFixed(2)}%`
+				const diff = maxY-minY;
+				const hillArearH = document.querySelector('#hillArearH');
+				hillArearH.setAttribute('min',minY-diff)
+				hillArearH.setAttribute('max',maxY)
+				hillArearH.value = minY
+				const hillArearM = document.querySelector('#hillArearM');
+				hillArearM.setAttribute('min',diff*-10)
+				hillArearM.setAttribute('max',diff*10)
+				hillArearM.dataset.top = maxY;
+				hillArearM.dataset.down = minY
+				hillArearM.value = 0
+			}
+		}
+		function clickChartSetArea(e){//클릭시 변동폭 세팅
+			if(document.querySelector('#noHillArea').checked || e.target.closest('.infolayer')) return;
+			const fullLayout = chartDiv._fullLayout;
+			const clickedYData = fullLayout.yaxis.p2c(e.layerY - fullLayout.margin.t);
+			if(!chartDiv.dataset.boxStart){ //첫번째 클릭 
+				chartDiv.dataset.boxStart = clickedYData
+				drawHillArea(clickedYData, clickedYData);
+				Plotly.restyle(chartDiv, {'line.width': 5, 'line.color': 'rgba(0, 0, 255, 0.1)'}, [1]);
+				return
+			} //아래는 두번째 클릭 
+			const boxStart = chartDiv.dataset.boxStart || null
+			const minY = boxStart < clickedYData ? boxStart : clickedYData;
+			const maxY = boxStart < clickedYData ? clickedYData : boxStart;
+			chartDiv.dataset.boxStart = '';
+			drawHillArea(minY, maxY, true);
+			Plotly.restyle(chartDiv, {'line.width': 0, 'line.color': 'transparent'}, [1]);
+		};
+		function setChartData(){ // textarea의 데이터 편집
+			var dataCandle = {
+				x: [], open: [], close: [], high: [], low: [],
+				increasing: {line: {width: 3, color: '#FB8C8E'}, fillcolor: '#FB8C8E'}, //양봉
+				decreasing: {line: {width: 3, color: '#8898EF'}, fillcolor: '#8898EF'}, //음봉
+				type: 'candlestick',
+				text: [],
+				hoverinfo: 'text', //hover시 툴팁에 보일 내용
+			}
+			const dataVolume = { x:[], y:[], xaxis:'x', yaxis:'y2', type:'bar', width:0.7, hoverinfo: 'none', marker: {color:'rgba(0,0,0,0.3)'} } //거래량 데이터 (xaxis:'x'로 통합)
+			const dataArr = document.querySelector('textarea').value.trim().split('\n').map((v) => v.trim().split('\t'));
+			const tradingData = window.location.hash.split('#').length<3 ? {} : Object.fromEntries(window.location.hash.split('#')[2].split('*').map(t=> { arr = t.match(/(\d{2})(\d{2})(\d{2})/); return [`20${arr[1]}-${arr[2]}-${arr[3]}`,t.match(/[+-]\d+/)[0]]}));
+			
+			layout.annotations = [];
+			dataArr.forEach((arr,idx) => {
+				if(idx === 0) return;
+				dataCandle.x.push(arr[0]); // 날짜
+				dataCandle.open.push(arr[1]); // 시가
+				dataCandle.high.push(arr[2]); // 고가
+				dataCandle.low.push(arr[3]); // 저가
+				dataCandle.close.push(arr[4]); // 종가
+				dataVolume.x.push(arr[0]); // 거래량 날짜
+				dataVolume.y.push(arr[5] ? arr[5] : null); // 거래량
+				dataCandle.text.push(`
+					캔들바디 : ${(100*(	(	Math.max(arr[1],arr[4]) / Math.min(arr[1],arr[4])	)-1	)).toFixed(2)}%<br>
+					전일종가 : ${(100*(	(	1-dataArr[idx-1][4] /(	(1*arr[1] + 1*arr[4]) / 2	)	)	)).toFixed(2)}%<br>
+					${arr[0]}
+				`);
+				
+				if(tradingData[arr[0]]){
+					const isBuying = tradingData[arr[0]][0]=="+";
+					layout.annotations.push({
+		                x: arr[0],
+		                y:  isBuying ? Math.max(arr[1],arr[4]) : Math.min(arr[1],arr[4]),
+		                text: `<b style="stroke: #ffffff;stroke-width: 5px;stroke-opacity: 0.85;paint-order: stroke fill;">${tradingData[arr[0]]}</b>`,
+		                showarrow: true, arrowhead: 0, arrowwidth:1, arrowcolor: 'rgba(0,0,0,0)',
+		                xanchor: 'left', ax: isBuying ? -5 : -4, ay: isBuying ? -9 : 9, // offset  
+		                bgcolor: 'rgba(0, 0, 0, 0)', borderpad: 0,  // 배경영역 여백
+		                font: { size: 16, color: '#000000' }
+		            });
+				}
+			})
+			
+			dataChart[0] = dataCandle;
+			dataChart[1].x = dataChart[2].x = [dataCandle.x[0], dataCandle.x[dataCandle.x.length - 1]];
+			dataChart[1].y = dataChart[2].y = [];
+			dataChart[3] = dataVolume; // 기존 dataChart[2]를 덮어쓰지 않도록 3번 인덱스에 할당
+			
+			layout.xaxis.range = [dataCandle.x.length/5*4, dataCandle.x.length+1];//초기 확대
+			layout.xaxis.minallowed = -0.5; //영역 안에서 이동
+			layout.xaxis.maxallowed = dataCandle.x.length+0.5;
+
+			Plotly.newPlot(chartDiv, dataChart, layout); 
+			chartDiv.removeEventListener('pointerdown', clickChartSetArea);
+			chartDiv.addEventListener('pointerdown', clickChartSetArea);
+		};
+		const params = new URLSearchParams(window.location.search);
+		if (params.has('allchart')) {
+			document.querySelector('body').innerHTML=`<button onclick="${params.get('allchart').split(',').map(v=>
+        /^[0-9]/.test(v)
+        ? "window.open('https://m.stock.naver.com/fchart/domestic/stock/"+v+"','pop"+v+"')"
+        : "window.open('https://m.stock.naver.com/fchart/foreign/stock/"+v+"','pop"+v+"')"
+      ).join(';')}" style="width:100%;height:95vh;font-size:7vw;">다본뒤엔<br>팝업권한🗑</button>`;
+		} else {
+			setChartData();
+		}
+	</script>
+</body></html>
